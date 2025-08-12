@@ -1,47 +1,49 @@
 <?php
 session_start();
-
-require __DIR__ . '/PHPMailer/src/PHPMailer.php';
-require __DIR__ . '/PHPMailer/src/SMTP.php';
-require __DIR__ . '/PHPMailer/src/Exception.php';
+require 'vendor/autoload.php';
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-$conn = new mysqli('localhost', 'root', '', 'kasir');
+// Koneksi ke database
+$conn = new mysqli('localhost', 'root', '', 'kasirapotik');
 if ($conn->connect_error) die("Connection failed: " . $conn->connect_error);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = $conn->real_escape_string($_POST['email']);
     $result = $conn->query("SELECT * FROM admin WHERE email = '$email'");
+    
     if ($result->num_rows > 0) {
-        // Generate password baru (tanpa hash)
+        // Buat password baru
         $newPassword = substr(str_shuffle('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'), 0, 8);
 
-        // Update password di database (plain text)
+        // Update password ke database (plain text — bisa diganti hash)
         $conn->query("UPDATE admin SET password='$newPassword' WHERE email='$email'");
 
-        // Kirim password baru ke email
-        $subject = "Password Baru Akun Snackin";
-        $message = "Password baru Anda: $newPassword\nSilakan login dan segera ganti password Anda.";
+        // Kirim email
+        $subject = "Password Baru Akun BettyCare";
+        $message = "
+            <p>Password baru Anda: <strong>$newPassword</strong></p>
+            <p>Silakan login di <a href='http://localhost/Kasirapotik/login.php'>halaman login</a> dan segera ganti password Anda.</p>
+        ";
 
         $mail = new PHPMailer(true);
         try {
-            //Server settings
+            // Konfigurasi SMTP
             $mail->isSMTP();
             $mail->Host       = 'smtp.gmail.com';
             $mail->SMTPAuth   = true;
-            $mail->Username   = 'gmailkamu@gmail.com'; // Ganti dengan email pengirim
-            $mail->Password   = 'aplikasi_password_gmail'; // Gunakan App Password, bukan password biasa
+            $mail->Username   = 'leyezziesa@gmail.com'; // Ganti dengan email kamu
+            $mail->Password   = 'awnbqkwcvyajruef';      // Gunakan App Password tanpa spasi
             $mail->SMTPSecure = 'tls';
             $mail->Port       = 587;
 
-            //Recipients
-            $mail->setFrom('gmailkamu@gmail.com', 'Snackin');
+            // Pengirim dan penerima
+            $mail->setFrom('leyezziesa@gmail.com', 'BettyCare');
             $mail->addAddress($email);
 
-            //Content
-            $mail->isHTML(false);
+            // Konten email
+            $mail->isHTML(true);
             $mail->Subject = $subject;
             $mail->Body    = $message;
 
@@ -57,16 +59,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $conn->close();
 ?>
 
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forgot Password - Snackin</title>
+    <title>Forgot Password - Crisp Joy</title>
     <style>
         body {
             font-family: Arial, sans-serif;
-            background-color: #eef3e3; /* hijau pastel sama seperti login.php */
+            background-color: #ACE1AF; /* hijau pastel sama seperti login.php */
             display: flex;
             justify-content: center;
             align-items: center;
@@ -82,18 +85,19 @@ $conn->close();
         .welcome-text {
             font-size: 35px;
             font-weight: bold;
-            color: #3c4a50;
+            color: #fff;
             text-align: left;
             width: 50%;
             margin-right: 20px;
         }
         .login-box {
             width: 50%;
-            background-color: #A7B49E; /* hijau pastel */
+            background-color: #355E3B; /* hijau pastel */
             padding: 40px;
             border-radius: 15px;
             box-shadow: 0 8px 15px rgba(0, 0, 0, 0.1);
             text-align: center;
+            margin: 155px;
         }
         .login-box h2 {
             color: #fff;
@@ -134,11 +138,11 @@ $conn->close();
         button:hover {
             background-color: #dce3d1;
         }
+
     </style>
 </head>
 <body>
     <div class="container">
-        <h2 class="welcome-text">Welcome to Snackin</h2>
         <div class="login-box">
             <h2>FORGOT PASSWORD?</h2>
             <form method="POST">

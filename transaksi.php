@@ -1,155 +1,203 @@
 <?php
 session_start();
+include 'koneksi.php';
+
 if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit();
 }
+require 'vendor/autoload.php';
+use Picqer\Barcode\BarcodeGeneratorPNG;
+
+$generator = new BarcodeGeneratorPNG();
+
+include('koneksi.php');
+
+// Cek login
+if (!isset($_SESSION['user_id'])) {
+    echo json_encode(['success' => false, 'message' => 'Tidak terautentikasi']);
+    exit();
+}
+
+// Handle add_to_cart
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_to_cart') {
+    $barcode = mysqli_real_escape_string($conn, $_POST['barcode'] ?? '');
+    $query = mysqli_query($conn, "SELECT * FROM produk WHERE barcode = '$barcode' LIMIT 1");
+    if ($row = mysqli_fetch_assoc($query)) {
+        if (!isset($_SESSION['cart'])) $_SESSION['cart'] = [];
+        $pid = $row['id'];
+        if (isset($_SESSION['cart'][$pid])) {
+            $_SESSION['cart'][$pid]['qty'] += 1;
+        } else {
+            $_SESSION['cart'][$pid] = [
+                'id' => $row['id'],
+                'name' => $row['product_name'],
+                'price' => $row['selling_price'],
+                'image' => $row['image'],
+                'qty' => 1
+            ];
+        }
+        echo json_encode(['success' => true, 'produk' => $_SESSION['cart'][$pid]]);
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Produk tidak ditemukan']);
+    }
+    exit;
+}
+
+// Fungsi untuk ambil nama kategori dari ID
+function getCategory($categoryId) {
+    global $conn;
+    $stmt = $conn->prepare("SELECT category FROM category WHERE id = ?");
+    $stmt->bind_param("i", $categoryId);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $category = $result->fetch_assoc();
+    return $category ? $category['category'] : 'Unknown';
+}
+
+// Ambil kategori untuk form tambah produk
+$queryKategori = mysqli_query($conn, "SELECT * FROM category");
+
+// Ambil filter
+$searchName     = mysqli_real_escape_string($conn, $_GET['search_name'] ?? '');
+$searchCategory = mysqli_real_escape_string($conn, $_GET['search_category'] ?? '');
+$minPrice       = mysqli_real_escape_string($conn, $_GET['min_price'] ?? '');
+$maxPrice       = mysqli_real_escape_string($conn, $_GET['max_price'] ?? '');
+
+// Buat query base
+$queryProduk = "SELECT * FROM produk WHERE 1=1";
+
+// Filter nama
+if ($searchName) {
+    $queryProduk .= " AND product_name LIKE '%$searchName%'";
+}
+
+// Filter kategori
+if ($searchCategory) {
+    $queryProduk .= " AND fid_category = '$searchCategory'";
+}
+
+// Filter harga min
+if ($minPrice !== '') {
+    $queryProduk .= " AND selling_price >= '$minPrice'";
+}
+
+// Filter harga max
+if ($maxPrice !== '') {
+    $queryProduk .= " AND selling_price <= '$maxPrice'";
+}
+
+// Eksekusi query
+$result = mysqli_query($conn, $queryProduk);
+
+
 ?>
 
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transaksi</title>
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin - BettyCare</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
-</head>
-<style>
-    * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-        font-family: Arial, sans-serif;
+  <style>
+    :root {
+      --mint: #ACE1AF;
+      --dark-green: #355E3B;
+      --white: #ffffff;
+      --light-gray: #f9f9f9;
+      --shadow: rgba(0, 0, 0, 0.05);
     }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-        display: flex;
-        background-color: #eef3e3;
-    }
-    .sidebar {
-        width: 250px;
-        background-color: #A7B49E;
-        height: 100vh;
-        padding: 20px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        position: fixed;
-    }
-    .logo h2 {
-        color: white;
-        text-align: center;
-        margin-bottom: 20px;
-    }
-    .profile {
-        text-align: center;
-    }
-    .profile img {
-        width: 70px;
-        height: 70px;
-        border-radius: 50%;
-        border: 2px solid white;
-    }
-    .profile-name {
-        font-weight: bold;
-        color: white;
-        margin-top: 10px;
-    }
-    nav {
-        margin-top: 20px;
-    }
-    .menu-btn {
-        width: 100%;
-        padding: 10px;
-        border: none;
-        background-color: #dce3d1;
-        color: #2f3e24;
-        font-size: 16px;
-        text-align: left;
-        margin-bottom: 10px;
-        border-radius: 5px;
-        cursor: pointer;
-        transition: background-color 0.3s ease;
-    }
-    .menu-btn:hover, .menu-btn.active {
-        background-color: #BAC1AF;
-        color: white;
-    }
-    /* Dropdown Button */
-    .dropdown {
-        position: relative;
-        display: inline-block;
+      font-family: 'Poppins', sans-serif;
+      background-color: var(--light-gray);
+      color: #333;
     }
 
-    .dropdown-btn {
-        width: 235%;
-        padding: 10px;
-        height: 40px; /* Same height as the other buttons */
-        border: none;
-        background-color: #dce3d1;
-        color: #2f3e24;
-        font-size: 16px;
-        text-align: left;
-        margin-bottom: 10px;
-        border-radius: 5px;
-        cursor: pointer;
-        transition: background-color 0.3s ease;
+    .navbar { display: flex; align-items: center; justify-content: space-between; background-color: var(--dark-green); padding: 12px 24px; box-shadow: 0 2px 10px var(--shadow); color: var(--white); position: sticky; top: 0;z-index: 1000;}
+    /* Container filter tetap di bawah navbar */
+    .filter-bar { position: sticky; top: 60px; /* sesuaikan tinggi navbar */ z-index: 999; background-color: var(--light-gray); padding: 10px 0; box-shadow: 0 2px 6px rgba(0,0,0,0.05);}
+
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
 
-    .dropdown-btn:hover, .dropdown-btn.active {
-        background-color: #BAC1AF;
-        color: white;
-    }
-    /* Dropdown Content */
-    .dropdown-content {
-        display: none;
-        position: absolute;
-        background-color: #A7B49E;
-        min-width: 160px;
-        box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
-        z-index: 1;
-        border-radius: 8px;
-        overflow: hidden;
+    .brand img {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--mint);
     }
 
-    /* Links inside the dropdown */
-    .dropdown-content a {
-        color: white;
-        padding: 12px 16px;
-        text-decoration: none;
-        display: block;
-        transition: background-color 0.3s ease;
+    .brand span {
+      font-size: 18px;
+      font-weight: 600;
     }
 
-    .dropdown-content a:hover {
-        background-color: #BAC1AF;
+    .nav-items {
+      display: flex;
+      justify-content: center;
+      gap: 25px;
+      flex: 1;
+      margin-left: 50px;
     }
 
-    /* Show the dropdown menu when hovering */
-    .dropdown:hover .dropdown-content {
-        display: block;
-        width: 235%;
+    .nav-items a {
+      color: var(--white);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 15px;
+      transition: opacity 0.2s ease;
     }
 
-    .logout-btn {
-        width: 100%;
-        padding: 10px;
-        border: none;
-        background-color: #d9534f;
-        color: white;
-        font-size: 16px;
-        border-radius: 5px;
-        cursor: pointer;
-        margin-top: auto;
+    .nav-items a:hover,
+    .nav-items .active {
+      opacity: 0.8;
+      text-decoration: underline;
     }
-    .logout-btn:hover {
-        background-color: darkred;
+
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
+
+    .role {
+      background-color: var(--mint);
+      color: var(--dark-green);
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+    }
+
+    .logout {
+      background-color: #e74c3c;
+      color: white;
+      padding: 8px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .logout:hover {
+      background-color: #c0392b;
+    }
+
     .main-content {
-        margin-left: 270px;
-        padding: 20px;
-        width: 100%;
+      padding: 30px;
     }
     .header {
         display: flex;
@@ -415,65 +463,72 @@ if (!isset($_SESSION['user_id'])) {
     transform: translateY(0);
 }
 
-</style>
-
+  </style>
+</head>
 <body>
-    <div class="sidebar">
-        <div class="logo">
-            <h2>CrispJoy</h2>
-        </div>
-        <div class="profile">
-        <?php if (isset($_SESSION['user_id']) && !empty($_SESSION['image'])): ?>
-            <img src="uploads/<?php echo $_SESSION['image']; ?>" width="70" alt="Profile Picture">
-            <p class="profile-name"><?php echo $_SESSION['username']; ?></p>
-        <?php else: ?>
-            <img src="foto/aIMMee.jpg" width="70" alt="Profile Picture">
-            <p class="profile-name">Guest</p>
-        <?php endif; ?>
-        </div>
-        <nav>
-    <button class="menu-btn" onclick="window.location.href='dashboard.php';">Dashboard</button>
-    <button class="menu-btn" onclick="window.location.href='member.php';">Member</button>
-    <button class="menu-btn" onclick="window.location.href='admin.php';">Admin</button>
-    <button class="menu-btn" onclick="window.location.href='category.php';">Category</button>
-    <button class="menu-btn" onclick="window.location.href='product.php';">Product</button>
-    <div class="dropdown">
-        <button class="menu-btn dropdown-btn" onclick="window.location.href='transaksi_lama.php';">Transaksi</button>
-        <div class="dropdown-content">
-            <a href="transaksi.php">+ Transaksi Baru</a>
-        </div>
-    </div>
-</nav>
 
-        <button class="logout-btn" onclick="window.location.href='logout.php';">LOGOUT</button>
+<div class="navbar">
+    <div class="brand">
+        <img src="uploads/Crips.png" alt="Logo">
+        <span>BettyCare</span>
+    </div>
+    <div class="nav-items">
+        <a href="dashboard_kasir.php">Dashboard</a>
+        <a href="kasir.php">Admin</a>
+        <a href="member_kasir.php">Member</a>
+        <a class="active" href="product_kasir.php">Keranjang</a>
+        <a href="laporan_kasir.php">Laporan</a>
+    </div>
+    <div class="user-info">
+        <span class="role">Kasir</span>
+        <button class="logout" onclick="window.location.href='logout_kasir.php';">Logout</button>
+    </div>
+</div>
+
+<div class="main-content">
+    <h2 style="text-align:center; font-weight: 600; color: var(--dark-green);">Data Produk</h2>
     </div>
 
-    <div class="main-content">
-        <div class="header">
-        <h2 class="breadcrumb"><a href="transaksi_lama.php">Transaksi</a> / + Transaksi Baru</h2>
-        </div>
-        <div class="data-category">
-            <div class="header">
-                <h3>Transaksi</h3>
-    
-                <div style="display: flex; align-items: center; gap: 15px;">
-                <button onclick="window.location.href='keranjang.php';" style="background: none; border: none; cursor: pointer; position: relative;">
-                    <i class="fas fa-shopping-cart" style="font-size: 24px; color: white;"></i>
-                    <span id="cart-count" class="cart-count">0</span>
-                </button>
-                
-                <button onclick="window.location.href='scan.php';" style="background: none; border: none; cursor: pointer; cursor: pointer;">
-                    <i class="fas fa-qrcode" style="font-size: 24px; color: white;"></i>
-                </button>
-                </div>
+    <div class="filter-bar">
+        <form method="GET" style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+            <input type="text" name="search_name" placeholder="Cari Nama Produk"
+                value="<?= htmlspecialchars($_GET['search_name'] ?? '') ?>"
+                style="padding: 8px; border: 1px solid #ccc; border-radius: 6px;">
 
+            <select name="search_category" style="padding: 8px; border: 1px solid #ccc; border-radius: 6px;">
+                <option value="">Pilih Kategori</option>
+                <?php while ($kategori = mysqli_fetch_assoc($queryKategori)): ?>
+                    <option value="<?= $kategori['id'] ?>" <?= (($_GET['search_category'] ?? '') == $kategori['id']) ? 'selected' : '' ?>>
+                        <?= htmlspecialchars($kategori['category']) ?>
+                    </option>
+                <?php endwhile; ?>
+            </select>
+
+            <input type="number" name="min_price" placeholder="Harga Min"
+                value="<?= htmlspecialchars($_GET['min_price'] ?? '') ?>"
+                style="padding: 8px; border: 1px solid #ccc; border-radius: 6px;">
+            <input type="number" name="max_price" placeholder="Harga Max"
+                value="<?= htmlspecialchars($_GET['max_price'] ?? '') ?>"
+                style="padding: 8px; border: 1px solid #ccc; border-radius: 6px;">
+
+            <button type="submit"
+                    style="background-color: var(--dark-green); color: white; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer;">
+                <i class="fas fa-search"></i> Cari
+            </button>
+
+            <button onclick="window.location.href='transaksi_lama.php';" style="background: none; border: none; cursor: pointer; position: relative;">
+            <i class="fas fa-shopping-cart cart-icon"></i>
+                <span id="cart-count" class="cart-count">0</span>
+            </button>
+        </form>
+    </div>
             </div>
             <div class="product-container">
          <?php
         include('koneksi.php');
 
         // Ambil data produk
-        $query = "SELECT * FROM products";
+        $query = "SELECT * FROM produk";
         $result = $conn->query($query);
 
         if ($result && $result->num_rows > 0) {
@@ -484,6 +539,8 @@ if (!isset($_SESSION['user_id'])) {
                 $productImage = htmlspecialchars($row['image']);
                 $productQty = htmlspecialchars($row['qty']);
                 $productDescription = htmlspecialchars($row['description']);
+                $productExp = htmlspecialchars($row['exp']);
+                $isExpired = ($productExp && strtotime($productExp) < strtotime(date('Y-m-d')));
 
                 echo "<div class='product-card'>";
                 echo "<img src='" . $productImage . "' alt='Product Image'>";
@@ -492,7 +549,7 @@ if (!isset($_SESSION['user_id'])) {
                 echo "<p class='stock'>Stok: " . $productQty . "</p>";
                 echo "<p class='description'>" . $productDescription . "</p>";
                 // Add the button with an onclick event to call addToCart with relevant parameters
-                echo "<button id='btn-$productId' onclick=\"addToCart('$productId', '$productName', '$productPrice', '$productImage')\">
+                echo "<button id='btn-$productId' onclick=\"addToCart('$productId', '$productName', '$productPrice', '$productImage', '$productExp')\" ".($isExpired ? "disabled style='background:#ccc;cursor:not-allowed;'" : "").">
                 <i class='fas fa-cart-plus'></i> Tambah ke Keranjang
                 <i class='fas fa-check'></i>
             </button>";
@@ -578,7 +635,18 @@ function updateCartCount() {
     if (cartCountElement) cartCountElement.textContent = totalUniqueItems;
 }
 
-function addToCart(productId, productName, productPrice, productImage) {
+function addToCart(productId, productName, productPrice, productImage, productExp) {
+    // Cek expired
+    if (productExp) {
+        const expDate = new Date(productExp);
+        const now = new Date();
+        now.setHours(0,0,0,0);
+        if (expDate < now) {
+            alert('Produk ini sudah expired!');
+            return;
+        }
+    }
+
     let stockElem = document.querySelector(`#btn-${productId}`).parentElement.querySelector('.stock');
     let currentStock = parseInt(stockElem.textContent.replace('Stok: ', ''));
 
@@ -612,7 +680,8 @@ function addToCart(productId, productName, productPrice, productImage) {
                 name: productName,
                 price: parseFloat(productPrice),
                 image: productImage,
-                quantity: 1
+                quantity: 1,
+                exp: productExp // simpan exp juga di cart
             });
         }
 

@@ -1,68 +1,66 @@
-
 <?php
 session_start();
 $servername = "localhost";
 $username = "root";
 $password = "";
-$dbname = "kasir";
+$dbname = "kasirapotik";
 
-// Buat koneksi
 $conn = new mysqli($servername, $username, $password, $dbname);
-
-// Cek koneksi
 if ($conn->connect_error) {
     die("Connection failed: " . $conn->connect_error);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = $conn->real_escape_string($_POST['email']);
-    $password = $conn->real_escape_string($_POST['password']);  // Ambil password dari form
+    $password = $conn->real_escape_string($_POST['password']);
 
-    // Ambil data admin berdasarkan email
     $sql = "SELECT * FROM admin WHERE email = '$email'";
     $result = $conn->query($sql);
 
-    if ($result->num_rows > 0) {
+    if ($result && $result->num_rows > 0) {
         $row = $result->fetch_assoc();
 
-        // Cek password yang dimasukkan (plaintext)
         if ($row['password'] === $password) {
-            // Simpan data admin ke session
-            // Simpan data admin ke session
-            // Simpan data admin ke session
-            // Simpan data admin ke session
+            // Simpan ke session
             $_SESSION['user_id'] = $row['id'];
             $_SESSION['username'] = $row['username'];
+            $_SESSION['email'] = $row['email'];
+            $_SESSION['role'] = $row['role'];
+            $_SESSION['image'] = !empty($row['image']) ? $row['image'] : 'default.jpg';
 
-            // Pastikan kolom 'image' ada di database
-            if (!empty($row['image'])) {
-                $_SESSION['image'] = $row['image'];
+            $role = strtolower(str_replace(' ', '_', trim($row['role'])));
+
+
+            // Debug
+            // echo "Role dari database: '$role'<br>";
+
+            // Redirect berdasarkan role
+            if ($role === 'super_admin') {
+                $_SESSION['welcome_message'] = "Selamat datang kembali, Super Admin {$_SESSION['username']}!";
+                header("Location: super admin/dashboard_superadmin.php");
+                exit();
+            } elseif ($role === 'kasir') {
+                 $_SESSION['welcome_message'] = "Halo {$_SESSION['username']}, selamat bekerja hari ini!";
+                header("Location: kasir/dashboard_kasir.php");
+                exit();
             } else {
-                $_SESSION['image'] = 'default.jpg'; // Tambahkan default gambar
+                echo "<script>alert('Role \"$role\" tidak dikenali.'); window.location.href='login.php';</script>";
+                exit();
             }
-
-
-
-            // Update status admin yang login menjadi 'Aktif'
-            $admin_id = $_SESSION['user_id'];
-            $conn->query("UPDATE admin SET status='Aktif' WHERE id='$admin_id'");
-
-            // Set status admin lain menjadi 'Tidak Aktif'
-            $conn->query("UPDATE admin SET status='Tidak Aktif' WHERE id != '$admin_id'");
-
-            // Redirect ke halaman dashboard
-            header("Location: dashboard.php");
-            exit();
         } else {
-            echo "<script>alert('Invalid email or password.'); window.location.href='login.php';</script>";
+            echo "<script>alert('Password salah!'); window.location.href='login.php';</script>";
+            exit();
         }
     } else {
-        echo "<script>alert('Email not found.'); window.location.href='login.php';</script>";
+        echo "<script>alert('Email tidak ditemukan!'); window.location.href='login.php';</script>";
+        exit();
     }
 }
 
 $conn->close();
 ?>
+
+
 
 
 <!DOCTYPE html>
@@ -77,7 +75,7 @@ $conn->close();
 <style>
     body {
     font-family: Arial, sans-serif;
-    background-color: #f0f5eb;
+    background-color: #ACE1AF;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -103,8 +101,9 @@ $conn->close();
 
 .login-box {
     width: 50%;
-    background-color: #9aa78d;
-    padding: 40px;
+    background-color: #355E3B;
+    padding: 50px;
+    margin: 150px;
     border-radius: 8px;
     box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.2);
     text-align: center;
@@ -129,7 +128,7 @@ $conn->close();
     margin-top: 5px;
     border: none;
     border-radius: 4px;
-    background-color: #EDF3E9;
+    background-color: #ACE1AF;
 }
 
 .links {
@@ -139,7 +138,7 @@ $conn->close();
 }
 
 .links a {
-    color: #2c3e50;
+    color: #fff;
     text-decoration: none;
     font-size: 12px;
 }
@@ -157,13 +156,12 @@ button {
 }
 
 button:hover {
-    background-color: #e0e0e0;
+    background-color: #ACE1AF;
 }
 </style>
 
 <body>
     <div class="container">
-        <h2 class="welcome-text">wELcOme to CrispJoy</h2>
         <div class="login-box">
             <h2>LOGIN</h2>
             <form method="POST" enctype="multipart/form-data">
@@ -174,13 +172,12 @@ button:hover {
                 <input type="password" name="password" required>
                 <div class="links">
                     <a href="forgotpas.php">Forgot Password</a>
-                    <a href="regist.php">Create Account</a>
                 </div>
 
-                <button type="submit" name="login" onclick="window.location.href='dashboard.php';">LOGIN</button>
+                <button type="submit" name="login">LOGIN</button>
+
             </form>
         </div>
     </div>
 </body>
 </html>
-```
